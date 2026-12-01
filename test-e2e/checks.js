@@ -484,3 +484,36 @@ checks['outbreak and disaster buttons start threats'] = async ({ page, base, ass
   assert.ok(r.sick && r.threats >= 1, JSON.stringify(r));
   assert.deepEqual(errors, []);
 };
+
+checks['director follows events; family tree draws'] = async ({ page, base, assert, errors }) => {
+  await boot(page, base);
+  await page.click('#btn-director');
+  const target = await page.evaluate(() => { const w = window.__world, c = w.creatures[3]; w.emit({ type: 'ambush', id: c.id }); return c.id; });
+  await page.waitForFunction((id) => window.__app.followId === id, target, { timeout: 5000 });
+  assert.match(await page.textContent('#director-caption'), /Ambush/);
+  await page.click('#btn-director');
+  assert.equal(await page.evaluate(() => window.__app.followId), null);
+  await page.evaluate(() => { window.__app.speed = 8; });
+  await page.waitForFunction(() => window.__world.tracker.history.length > 0, null, { timeout: 30000 });
+  await page.click('#btn-timeline');
+  await page.click('#checkpoints [data-ttab="tree"]');
+  const lit = await page.evaluate(() => {
+    const c = document.querySelector('#checkpoints canvas.tree'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++;
+    return n;
+  });
+  assert.ok(lit > 50, `tree pixels ${lit}`);
+  assert.deepEqual(errors, []);
+};
+
+checks['player challenges show and toast'] = async ({ page, base, assert, errors }) => {
+  await boot(page, base);
+  await page.click('#btn-player');
+  assert.equal(await page.locator('#player-sheet .challenges li').count(), 8);
+  await page.click('#player-spawn');
+  await page.evaluate(() => window.__world.challenge('share'));
+  await page.waitForFunction(() => /Challenge: Share food/.test(document.getElementById('toast').textContent), null, { timeout: 5000 });
+  assert.match(await page.textContent('#player-hud .score'), /★ 1\//);
+  assert.ok(await page.isVisible('#player-hud [data-act="share"]'));
+  assert.deepEqual(errors, []);
+};

@@ -10,10 +10,10 @@ export const DISASTER_KINDS = ['wildfire', 'flood', 'drought'];
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-function threatCheckpoint(w, title, c = null) {
+function threatCheckpoint(w, title, c = null, at = null) {
   const t = w.tracker, g = c ? c.genome : w.creatures[0]?.genome;
   if (!g) return;
-  const cp = { id: t.nextCheckpointId++, time: w.time, speciesId: c ? c.speciesId : null, kind: 'threat', title, genome: cloneGenome(g), avgBody: { ...traitsOf(g) } };
+  const cp = { id: t.nextCheckpointId++, time: w.time, speciesId: c ? c.speciesId : null, creatureId: c ? c.id : null, at, kind: 'threat', title, genome: cloneGenome(g), avgBody: { ...traitsOf(g) } };
   w.checkpoints.push(cp);
   w.emit({ type: 'checkpoint', checkpoint: cp });
 }
@@ -90,7 +90,7 @@ export function startDisaster(w, kind = DISASTER_KINDS[w.rng.int(0, DISASTER_KIN
     if (!p) return null;
     const h = { id: w.nextId++, x: p.x, z: p.z, kind, r: kind === 'wildfire' ? 2 : 20, until: w.time + (kind === 'wildfire' ? 40 : 60) };
     w.env.hazards.push(h);
-    threatCheckpoint(w, kind === 'wildfire' ? 'Wildfire in the forest' : 'Flood around a lake');
+    threatCheckpoint(w, kind === 'wildfire' ? 'Wildfire in the forest' : 'Flood around a lake', null, { x: p.x, z: p.z });
     return h;
   }
   const options = [BIOME.plains, BIOME.forest, BIOME.wetland], biome = options[w.rng.int(0, options.length - 1)];

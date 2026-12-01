@@ -91,3 +91,13 @@ button:disabled { opacity: .4; }
 #player-hud .energy { height: 8px; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; }
 #player-hud .energy .fill { height: 100%; background: var(--accent); }
 #player-hud .word { min-height: 1.2em; text-align: center; font-weight: 600; }
+#player-hud .hud-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#player-hud .score { min-height: 32px; font-size: 13px; }
+.challenges { list-style: none; padding: 0; margin: 0 0 8px; font-size: 14px; }
+.challenges li { padding: 3px 0; color: var(--muted); }
+.challenges li.done { color: var(--accent); }
+#checkpoints .tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+.tree-view canvas.tree { display: block; width: 100%; background: #1a1a19; border-radius: 8px; cursor: pointer; }
+.tree-view canvas.preview { display: block; width: 100%; height: 150px; }
+.tree-info { font-size: 13px; margin: 6px 0; }
+#director-caption { position: absolute; top: 76px; left: 50%; transform: translateX(-50%); padding: 6px 14px; font-size: 14px; pointer-events: none !important; white-space: nowrap; }

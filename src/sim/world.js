@@ -94,7 +94,7 @@ export class World {
     const t = this.tracker;
     if (t.firsts[key]) return;
     t.firsts[key] = true;
-    const cp = { id: t.nextCheckpointId++, time: this.time, speciesId: c.speciesId, kind: 'first', title, genome: cloneGenome(c.genome), avgBody: { ...traitsOf(c.genome) } };
+    const cp = { id: t.nextCheckpointId++, time: this.time, speciesId: c.speciesId, creatureId: c.id, kind: 'first', title, genome: cloneGenome(c.genome), avgBody: { ...traitsOf(c.genome) } };
     this.checkpoints.push(cp);
     this.emit({ type: 'checkpoint', checkpoint: cp });
   }
@@ -110,6 +110,7 @@ export class World {
     const stats = deriveStats(genome.body);
     const c = {
       id: this.nextId++, parentId: parent ? parent.id : null, generation: parent ? parent.generation + 1 : 0,
+      parentSpecies: parent ? parent.speciesId : null,
       genome, stats, x: this.wrap(x), z: this.wrap(z), heading: this.rng.range(0, TAU),
       energy: stats.maxEnergy * 0.5, age: 0, alive: true, children: 0, kills: 0,
       lastOutputs: new Float32Array(N_OUT), brainState: newState(genome.brain), brainPre: newState(genome.brain), brainUpkeep: brainCost(genome.brain), stillRun: 0, strikeWindow: 0,

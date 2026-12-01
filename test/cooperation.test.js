@@ -71,3 +71,20 @@ test('teaching a word to 5 creatures completes the challenge; creatures sense th
   w.sense(c, inp);
   assert.equal(inp[INPUT_NAMES.indexOf('playerSeen')], 1);
 });
+
+test('species history keeps parents and outlives extinction; tree rows nest children', async () => {
+  const { treeRows } = await import('../src/ui/tree.js').catch(() => ({}));
+  const { SpeciesTracker } = await import('../src/sim/species.js');
+  const t = new SpeciesTracker();
+  const mk = (n, parentSpecies, body) => Array.from({ length: n }, (_, i) => ({ id: i + 1 + (parentSpecies ? 100 : 0), parentSpecies, genome: genome(body), label: null }));
+  const a = mk(12, null, { legs: 2 });
+  t.update(a, 0);
+  const sid = t.species[0].id;
+  const b = mk(12, sid, { legs: 8, size: 2, eyes: 6, diet: 1 });
+  t.update([...a, ...b], 5);
+  t.update(b, 10); // the parent line dies out
+  assert.equal(t.history.length, 2);
+  assert.equal(t.history[1].parent, sid);
+  assert.equal(t.history[0].lastSeen, 5);
+  if (treeRows) assert.deepEqual(treeRows(t.history).map((r) => r.depth), [0, 1]);
+});

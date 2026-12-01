@@ -1,4 +1,6 @@
 import { GENES, genomeDistance, cloneGenome, traitsOf } from './genome.js';
+import { cloneBodyPlan } from './bodyplan.js';
+const HISTORY_MAX = 300;
 
 export const SYLLABLES = ['ka', 'ru', 'mi', 'to'];
 const MEANINGS = [['threat', 'alarm'], ['food', 'food'], ['kin', 'kin']];
@@ -46,6 +48,7 @@ export class SpeciesTracker {
     this.firstCarnivores = false;
     this.firstMeaning = {};
     this.firsts = {}; // one-off milestones (tool use, …)
+    this.history = []; // announced species, kept after extinction: the family tree
   }
 
   // biomeOf(creature) -> biome key; optional so callers without terrain still work.
@@ -156,13 +159,18 @@ export class SpeciesTracker {
     for (const c of creatures) {
       let sp = this.species.find((s) => genomeDistance(s.repGenome, c.genome) < this.threshold);
       if (!sp) {
-        sp = { id: this.nextId++, repGenome: cloneGenome(c.genome), firstSeen: time, announced: false, members: [] };
+        sp = { id: this.nextId++, parent: c.parentSpecies ?? null, repGenome: cloneGenome(c.genome), firstSeen: time, announced: false, members: [] };
         this.species.push(sp);
       }
       sp.members.push(c);
       c.speciesId = sp.id;
     }
     this.species = this.species.filter((s) => s.members.length > 0);
+    const hist = new Map(this.history.map((x) => [x.id, x]));
+    for (const s of this.species) {
+      const h = hist.get(s.id);
+      if (h) { h.lastSeen = time; h.peak = Math.max(h.peak, s.members.length); }
+    }
 
     const out = [];
     const cp = (s, kind, title) => out.push({
@@ -196,6 +204,11 @@ export class SpeciesTracker {
         for (const k of INT_GENES) fresh(s, k, s.shown[k], time);
         fresh(s, 'diet', s.carnivore, time);
         if (s.shownLabel) fresh(s, 'label', s.shownLabel, time);
+        this.history.push({ id: s.id, parent: s.parent ?? null, firstSeen: s.firstSeen, lastSeen: time, peak: s.count, diet: s.avgBody.diet, body: cloneBodyPlan(s.members[0].genome.body) });
+        if (this.history.length > HISTORY_MAX) { // forget the smallest extinct branch
+          const live = new Set(this.species.map((x) => x.id)), gone = this.history.filter((x) => !live.has(x.id));
+          if (gone.length) this.history.splice(this.history.indexOf(gone.reduce((a, b) => (a.peak <= b.peak ? a : b))), 1);
+        }
         if (initLegs) continue;
         cp(s, 'new-species', `Species ${s.id} emerged (${s.count} members, ${legs} legs)`);
       } else {

@@ -3,6 +3,7 @@ import { worldSettings } from './controls.js';
 import { World } from '../sim/world.js';
 import { serializeWorld } from '../sim/serialize.js';
 import { listRuns, deleteRun, renameRun } from '../storage.js';
+import { mountTree } from './tree.js';
 import { createPreview } from '../render/preview.js';
 import { fmtTime } from './charts.js';
 
@@ -71,9 +72,19 @@ export function mountRuns(root, app) {
   const detailTable = h('table', { class: 'kv' });
   const detailTitle = h('strong');
   const detail = h('div', { class: 'detail', hidden: true }, detailTitle, detailCanvas, detailTable);
+  const tree = mountTree(app), events = h('div', {}, detail, cpList);
+  let tab = 'events';
+  const tabBtn = (id, label) => h('button', { 'data-ttab': id, onclick: () => { tab = id; syncTab(); } }, label);
+  const tabs = h('div', { class: 'tabs' }, tabBtn('events', 'Events'), tabBtn('tree', 'Family tree'));
   const timeline = h('div', { id: 'checkpoints', class: 'panel sheet', hidden: true },
-    h('div', { class: 'sheet-head' }, h('strong', {}, 'Evolution timeline'), h('button', { onclick: () => { timeline.hidden = true; pv.dispose(); } }, 'Close')),
-    detail, cpList);
+    h('div', { class: 'sheet-head' }, h('strong', {}, 'Evolution timeline'), h('button', { onclick: () => { timeline.hidden = true; pv.dispose(); tree.dispose(); } }, 'Close')),
+    tabs, events, tree.el);
+  function syncTab() {
+    for (const b of tabs.children) b.setAttribute('aria-selected', String(b.dataset.ttab === tab));
+    events.hidden = tab !== 'events'; tree.el.hidden = tab !== 'tree';
+    if (tab === 'tree') tree.render();
+  }
+  syncTab();
   const pv = createPreview(detailCanvas);
   let shownCount = -1;
 
@@ -110,13 +121,13 @@ export function mountRuns(root, app) {
       lastToast = performance.now();
       toast(`${KIND_ICON[cp.kind] || ''} ${cp.title}`);
     }
-    if (!timeline.hidden) renderTimeline();
+    if (!timeline.hidden) { renderTimeline(); if (tab === 'tree') tree.render(); }
   });
 
   root.append(runs, timeline, toastEl, warning);
   return {
     openRuns: () => { showSheet(runs); if (!runs.hidden) refresh(); },
-    openTimeline: () => { shownCount = -1; showSheet(timeline); if (!timeline.hidden) renderTimeline(); else pv.dispose(); },
+    openTimeline: () => { shownCount = -1; showSheet(timeline); if (!timeline.hidden) { renderTimeline(); syncTab(); } else { pv.dispose(); tree.dispose(); } },
     toast,
   };
 }
