@@ -37,13 +37,19 @@ test('distance zero to self, positive to mutant', () => {
   assert.ok(genomeDistance(g, mutate(g, 1, r)) > 0);
 });
 
-test('founder brains only wire inputs the creature has, with 4–8 links', async () => {
+test('founder brains only wire inputs the creature has, with 4–8 random links plus a foraging instinct', async () => {
   const { RAY_CAP, N_IN } = await import('../src/sim/neat.js');
   const r = createRng(11);
   for (let i = 0; i < 200; i++) {
     const g = randomGenome(r), rays = Math.min(RAY_CAP, 1 + 2 * traitsOf(g).eyes);
-    assert.ok(g.brain.conns.length >= 4 && g.brain.conns.length <= 8);
+    assert.ok(g.brain.conns.length >= 4 && g.brain.conns.length <= 11);
     for (const c of g.brain.conns) assert.ok(c.from >= RAY_CAP * 3 || Math.floor(c.from / 3) < rays, `link from ray slot ${Math.floor(c.from / 3)} with ${rays} rays`);
     assert.ok(N_IN > RAY_CAP * 3);
   }
+});
+
+test('kinematic founders start with a foraging instinct', async () => {
+  const { N_IN, OUTPUTS } = await import('../src/sim/neat.js');
+  const g = randomGenome(createRng(3));
+  assert.ok(g.brain.conns.some((k) => k.from === 0 && k.to === N_IN + OUTPUTS.indexOf('throttle') && k.w > 0));
 });
