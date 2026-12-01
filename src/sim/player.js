@@ -32,7 +32,7 @@ export function spawnPlayer(w, opts, x, z) {
   return c;
 }
 
-export const newInput = () => ({ turn: 0, throttle: 0, attack: false, grab: false, drop: false, use: false, say: [], newWord: false, speaking: false }); // the UI times words in real time
+export const newInput = () => ({ turn: 0, throttle: 0, attack: false, grab: false, drop: false, use: false, share: false, say: [], newWord: false, speaking: false }); // the UI times words in real time
 
 // Builds this step's "brain outputs" from the input (one-shot actions are consumed).
 export function playerOutputs(w, c, o, OUT) {
@@ -43,7 +43,8 @@ export function playerOutputs(w, c, o, OUT) {
   if (inp.grab) o[OUT.grab] = 1;
   if (inp.drop) o[OUT.drop] = 1;
   if (inp.use) o[OUT.use] = 1;
-  inp.grab = inp.drop = inp.use = false;
+  if (inp.share) o[OUT.share] = 1;
+  inp.grab = inp.drop = inp.use = inp.share = false;
   return o;
 }
 
@@ -54,6 +55,8 @@ export function playerSpeak(w, c) {
   if (inp && inp.say.length) {
     if (inp.newWord) { w.endWord(c); inp.newWord = false; }
     for (const s of inp.say.splice(0)) if ((c.word || (c.word = [])).length < 6) c.word = [...c.word, s];
+    const key = c.word.join('');
+    if (!w.playerWords.includes(key)) { w.playerWords.push(key); if (w.playerWords.length > 32) w.playerWords.shift(); } // what you've taught
   }
   if (inp && inp.speaking && c.word && c.word.length) {
     w.newCalls.push({ x: c.x, z: c.z, syll: c.word[c.word.length - 1], loud: 1, id: c.id, genome: c.genome, word: c.word });

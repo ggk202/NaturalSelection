@@ -15,10 +15,12 @@ export const SCALARS = ['energy', 'temperature', 'tempGradient', 'biomeFood', 'b
   // Disease: am I ill, is the creature I see ill.
   'sick', 'sickSeen',
   // Culture: what the heard word means to this listener (its own learned vocabulary).
-  'heardThreat', 'heardFood', 'heardKin'];
+  'heardThreat', 'heardFood', 'heardKin',
+  // The nearest creature seen is the player.
+  'playerSeen'];
 export const N_IN = RAY_CAP * RAY_CHANNELS.length + SCALARS.length;
 export const MAX_JOINTS = 24; // joint motor outputs j0..j23 (physical bodies)
-export const OUTPUTS = ['turn', 'throttle', 'attack', 'reproduce', 'call', 'syllA', 'syllB', ...Array.from({ length: MAX_JOINTS }, (_, j) => `j${j}`), 'grab', 'drop', 'use'];
+export const OUTPUTS = ['turn', 'throttle', 'attack', 'reproduce', 'call', 'syllA', 'syllB', ...Array.from({ length: MAX_JOINTS }, (_, j) => `j${j}`), 'grab', 'drop', 'use', 'share'];
 export const N_OUT = OUTPUTS.length;
 // Founders wire only turn/throttle/attack/reproduce; the voice must be gained by mutation.
 const CORE_OUTPUTS = 4;
@@ -37,7 +39,7 @@ function ioNodes() {
 // Input ids a creature with `rays` rays can actually use (ray slots are centre-out, so slots < rays).
 // Social senses (kin, hearing) are silent for founders, so founder links skip them; mutation can add them.
 // Body senses are silent in kinematic mode, so founders there skip them too.
-const SOCIAL = new Set(['kinNear', 'hear0', 'hear1', 'hear2', 'hear3', 'hearSin', 'hearCos', 'hearKin', 'heard0', 'heard1', 'heard2', 'heard3', 'heard4', 'heard5', 'heardThreat', 'heardFood', 'heardKin']);
+const SOCIAL = new Set(['kinNear', 'hear0', 'hear1', 'hear2', 'hear3', 'hearSin', 'hearCos', 'hearKin', 'heard0', 'heard1', 'heard2', 'heard3', 'heard4', 'heard5', 'heardThreat', 'heardFood', 'heardKin', 'playerSeen']);
 const BODY_SENSE = (name) => /^(osc|joint|touch)|^(upY|pitch|roll|fwdSpeed|stamina)$/.test(name);
 export const usableInputs = (rays, physical = false) => [...Array.from({ length: Math.min(rays, RAY_CAP) * 3 }, (_, i) => i),
   ...SCALARS.flatMap((name, i) => (SOCIAL.has(name) || (!physical && BODY_SENSE(name)) ? [] : [RAY_CAP * 3 + i]))];
@@ -45,7 +47,7 @@ export const JOINT_OUT = OUTPUTS.indexOf('j0');
 // What new links may use: kinematic bodies ignore body senses and joints; physical ones ignore turn/throttle and joints they lack.
 export function linkable(rays, physical, joints) {
   const social = SCALARS.flatMap((name, i) => (SOCIAL.has(name) ? [RAY_CAP * 3 + i] : []));
-  const tools = ['grab', 'drop', 'use'].map((k) => OUTPUTS.indexOf(k));
+  const tools = ['grab', 'drop', 'use', 'share'].map((k) => OUTPUTS.indexOf(k));
   const outputs = physical ? [2, 3, 4, 5, 6, ...Array.from({ length: Math.min(joints, MAX_JOINTS) }, (_, j) => JOINT_OUT + j), ...tools] : [0, 1, 2, 3, 4, 5, 6, ...tools];
   return { inputs: new Set([...usableInputs(rays, physical), ...social]), outputs: new Set(outputs) };
 }

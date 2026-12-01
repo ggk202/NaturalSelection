@@ -16,9 +16,11 @@ import { createTerrain } from './terrain.js';
 import { BIOMES, BIOME } from './biomes.js';
 import { initObjects, rebuildObjectGrid, senseObjects, act, stepObjects, onEat, spearBonus, hurt } from './tools.js';
 import { OUTPUTS } from './neat.js';
+import { CHALLENGES, checkChallenges } from './challenges.js';
 import { stepDisease, stepDisasters, hazardDamage, startOutbreak, startDisaster } from './threats.js';
 import { spawnPlayer, playerOutputs, playerSpeak, steerPhysical } from './player.js';
-const OUT = { grab: OUTPUTS.indexOf('grab'), drop: OUTPUTS.indexOf('drop'), use: OUTPUTS.indexOf('use') };
+const OUT = { grab: OUTPUTS.indexOf('grab'), drop: OUTPUTS.indexOf('drop'), use: OUTPUTS.indexOf('use'), share: OUTPUTS.indexOf('share') };
+const SHARE_ON = 0.6, SHARE_GIFT = 1, SHARE_GAP = 10, PACK_STEPS = 10;
 
 const LABEL_WINDOW = 20, SPECIES_EVERY = 5;
 const CALL_ON = 0.6;
@@ -74,6 +76,7 @@ export class World {
     this.foodGrid = new Grid(8, s.worldSize);
     this.creatureGrid = new Grid(8, s.worldSize);
     this.objectGrid = new Grid(8, s.worldSize);
+    this.challenges = {}; this.playerWords = []; // player goals: key -> time done; words the player has said
     this.strains = []; this.nextOutbreakAt = 90; this.nextDisasterAt = 150; this.drought = null; // threats
     this.terrain = createTerrain(s);
     this.physics = s.locomotion === 'physical' ? createPhysics(this.terrain) : null;
@@ -206,6 +209,7 @@ export class World {
     out[S.kinNear] = o ? c.kinCache.v : 0;
     this.hear(c, out);
     senseObjects(this, c, out, S);
+    out[S.playerSeen] = c.nearestSeen && c.nearestSeen.player ? 1 : 0;
     out[S.sick] = c.sick ? 1 : 0; out[S.sickSeen] = c.nearestSeen && c.nearestSeen.sick ? 1 : 0;
     out[S.compassSin] = Math.sin(c.heading); out[S.compassCos] = Math.cos(c.heading);
     if ((this.stepCount + c.id) % 20 === 0 || c.memFood === undefined) c.memFood = bestFood(c.map);
@@ -276,6 +280,7 @@ export class World {
     c.actionCounters.ate++;
     remember(c.map, c.x, c.z, 'food', 0.5);
     onEat(this, c, hit);
+    if (c.player && (c.totalEaten = (c.totalEaten || 0) + 1) >= 20) this.challenge('eat');
   }
 
   reproduce(c) {
@@ -340,6 +345,7 @@ export class World {
       this.eat(c);
       if (o[2] > 0.5 && st.attack + spearBonus(this, c) > 0.05) this.attack(c);
       act(this, c, o, OUT);
+      if (o[OUT.share] > SHARE_ON) this.share(c);
       if ((this.stepCount & 7) === 0 && !c.player) this.tracker.noteContext(c, this.callContext(c), this.stepCount); // base rates, sampled
       // Dead-zone: a drifting unwired output (≈0.5) must not murmur constantly.
       if (c.player) playerSpeak(this, c);
@@ -398,6 +404,7 @@ export class World {
     }
     if (t >= this.nextSpeciesAt) {
       this.nextSpeciesAt += SPECIES_EVERY;
+      checkChallenges(this);
       for (const cp of this.tracker.update(this.creatures, this.time, (c) => this.biomeOf(c).key)) {
         this.checkpoints.push(cp);
         this.emit({ type: 'checkpoint', checkpoint: cp });
@@ -502,14 +509,20 @@ export class World {
       this.emit({ type: 'ambush', id: c.id });
       for (const cp of this.tracker.noteAmbush(c, this.time)) { this.checkpoints.push(cp); this.emit({ type: 'checkpoint', checkpoint: cp }); }
     }
-    const dmg = Math.min(Math.max(target.energy, 0), (c.stats.attack + spearBonus(this, c)) * this.settings.dt * 5 * (target.sheltered ? 0.5 : 1));
+    // Pack hunting: other hunters biting the same target just now add damage and share the carcass.
+    const pack = (target.bitten || (target.bitten = [])).filter((b) => b.id !== c.id && this.stepCount - b.step <= PACK_STEPS);
+    target.bitten = [...pack, { id: c.id, step: this.stepCount }];
+    const dmg = Math.min(Math.max(target.energy, 0), (c.stats.attack + spearBonus(this, c)) * this.settings.dt * 5 * (target.sheltered ? 0.5 : 1) * (1 + 0.5 * Math.min(3, pack.length)));
     target.energy -= dmg;
     c.energy = Math.min(c.stats.maxEnergy, c.energy + 0.8 * dmg * c.stats.digestMeat); // feeding while biting
     if (target.energy > 0) return;
     target.alive = false;
     // A carcass feeds a hunter well; eating other carnivores pays little, or predators could live off each other.
-    const meat = traitsOf(target.genome).diet > 0.5 ? 0.25 : 0.6;
-    c.energy = Math.min(c.stats.maxEnergy, c.energy + meat * target.stats.maxEnergy * c.stats.digestMeat);
+    const meat = (traitsOf(target.genome).diet > 0.5 ? 0.25 : 0.6) * target.stats.maxEnergy;
+    const hunters = [c, ...pack.map((b) => this.find(b.id)).filter((h) => h && h.alive)];
+    for (const h of hunters) h.energy = Math.min(h.stats.maxEnergy, h.energy + (meat / hunters.length) * h.stats.digestMeat);
+    if (hunters.length > 1) { c.actionCounters.packHunts = (c.actionCounters.packHunts || 0) + 1; this.emit({ type: 'pack', id: c.id, n: hunters.length }); this.milestone(c, 'pack', 'First pack hunt'); }
+    if (c.player && traitsOf(target.genome).diet > 0.5) this.challenge('predator');
     c.kills++;
     this.emit({ type: 'kill', killerId: c.id, victimId: target.id });
     this.emit({ type: 'death', id: target.id, cause: 'killed' });
@@ -518,6 +531,33 @@ export class World {
 
   outbreak() { this.emit({ type: 'god', action: 'outbreak' }); return startOutbreak(this); }
   disaster(kind) { this.emit({ type: 'god', action: 'disaster' }); return startDisaster(this, kind); }
+
+  // Food sharing: give energy to the nearest creature in reach (brains choose when; the kin sense helps choose whom).
+  share(c) {
+    if (c.energy < 0.3 * c.stats.maxEnergy || this.stepCount - (c.sharedAt ?? -Infinity) < SHARE_GAP) return false;
+    const reach = 0.6 * traitsOf(c.genome).size + 1;
+    let to = null, best = Infinity;
+    this.creatureGrid.query(c.x, c.z, reach + 1, (o) => {
+      if (o === c || !o.alive) return;
+      const d = Math.hypot(this.delta(c.x, o.x), this.delta(c.z, o.z));
+      if (d <= reach && d < best) { best = d; to = o; }
+    });
+    if (!to) return false;
+    c.sharedAt = this.stepCount;
+    c.energy -= SHARE_GIFT; c.normalCost += SHARE_GIFT; // a chosen act, not a punishment
+    to.energy = Math.min(to.stats.maxEnergy, to.energy + 0.9 * SHARE_GIFT);
+    c.actionCounters.shared = (c.actionCounters.shared || 0) + 1;
+    if (relatedness(c.genome, to.genome) > 0.5) this.milestone(c, 'shareKin', 'First food shared with kin');
+    if (c.player) this.challenge('share');
+    return true;
+  }
+
+  challenge(key) {
+    if (this.challenges[key] != null) return;
+    this.challenges[key] = this.time;
+    const ch = CHALLENGES.find((x) => x.key === key);
+    this.emit({ type: 'challenge', key, title: ch.title, points: ch.points });
+  }
 
   get player() { return this.creatures.find((c) => c.player) || null; }
   spawnPlayer(opts, x, z) { return spawnPlayer(this, opts, x, z); }

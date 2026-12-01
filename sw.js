@@ -21,6 +21,7 @@ const PRECACHE = [
   './src/sim/biomes.js',
   './src/sim/body.js',
   './src/sim/bodyplan.js',
+  './src/sim/challenges.js',
   './src/sim/creature-physics.js',
   './src/sim/environment.js',
   './src/sim/fastforward.js',

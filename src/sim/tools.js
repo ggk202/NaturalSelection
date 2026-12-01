@@ -88,12 +88,12 @@ export function drop(w, c) {
   o.placed = true;
   if (o.sharp) { o.trapOwner = c.id; o.armedAt = w.time + 3; } // a sharp stick on the ground is a trap
   if (o.type === 'seed' && !w.terrain.isWater(o.x, o.z) && BIOMES[w.terrain.biomeAt(o.x, o.z)].fertility >= 1) {
-    o.type = 'sprout'; o.growAt = w.time + SPROUT_TIME; o.planter = c.id;
+    o.type = 'sprout'; o.growAt = w.time + SPROUT_TIME; o.planter = c.id; o.byPlayer = !!c.player;
   }
   if (BUILD.has(o.type)) {
     let n = 0;
     for (const p of w.objects) if (p.placed && p.holder == null && BUILD.has(p.type) && Math.hypot(w.delta(o.x, p.x), w.delta(o.z, p.z)) <= SHELTER_R) n++;
-    if (n >= 3) w.milestone(c, 'shelter', 'First shelter built');
+    if (n >= 3) { w.milestone(c, 'shelter', 'First shelter built'); if (c.player) w.challenge('shelter'); }
   }
   return true;
 }
@@ -113,6 +113,7 @@ export function use(w, c) {
       c.energy = Math.min(c.stats.maxEnergy, c.energy + NUT_ENERGY * w.settings.foodEnergy * c.stats.digestPlant);
       c.actionCounters.ate++;
       w.milestone(c, 'nut', 'First nut cracked with a stone');
+      if (c.player) w.challenge('nut');
       return true;
     }
     const t = targetAhead(w, c, 8);
@@ -182,7 +183,7 @@ export function stepObjects(w) {
       if (w.time >= o.nextFruit) {
         o.nextFruit = w.time + CROP_EVERY;
         const f = w.makeFood(o.x + w.rng.range(-1.2, 1.2), o.z + w.rng.range(-1.2, 1.2));
-        f.crop = o.planter;
+        f.crop = o.planter; f.byPlayer = o.byPlayer;
         w.food.push(f);
       }
     }
@@ -193,6 +194,7 @@ export function stepObjects(w) {
 // Eating a plant sometimes leaves a seed behind; eating a crop's fruit is a harvest.
 export function onEat(w, c, f) {
   if (f.crop != null) w.milestone(c, 'harvest', 'First harvest from a planted crop');
+  if (f.byPlayer && c.player) w.challenge('harvest');
   if (f.type === 'plant' && w.rng.next() < 0.1 && w.objects.filter((o) => o.type === 'seed').length < 60 * w.areaScale) {
     const s = { id: w.nextId++, type: 'seed', x: f.x, z: f.z, holder: null };
     w.objects.push(s);
